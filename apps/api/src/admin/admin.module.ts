@@ -148,6 +148,88 @@ class AdminController {
     });
     return { id: updated.id, status: updated.status };
   }
+
+  @Get('memberships')
+  @RequirePermissions(Permissions.MEMBERSHIPS_READ)
+  @ApiOperation({ summary: 'List all memberships across all partner salons' })
+  listMemberships() {
+    return this.prisma.membership.findMany({
+      include: {
+        user: { include: { profile: true } },
+        plan: true,
+        assignedBranch: { include: { salon: true } },
+        credits: { orderBy: { periodStart: 'desc' }, take: 1 },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+  }
+
+  @Get('appointments')
+  @RequirePermissions(Permissions.ADMIN_OVERVIEW_READ)
+  @ApiOperation({ summary: 'List all appointments across the platform' })
+  listAppointments() {
+    return this.prisma.appointment.findMany({
+      include: {
+        customer: { include: { profile: true } },
+        branch: { include: { salon: true } },
+        services: { include: { service: true } },
+      },
+      orderBy: { scheduledAt: 'desc' },
+      take: 100,
+    });
+  }
+
+  @Get('redemptions')
+  @RequirePermissions(Permissions.ADMIN_OVERVIEW_READ)
+  @ApiOperation({ summary: 'List all QR redemption transactions across the platform' })
+  listRedemptions() {
+    return this.prisma.redemptionTransaction.findMany({
+      include: {
+        membership: { include: { user: { include: { profile: true } }, plan: true } },
+        branch: { include: { salon: true } },
+        items: { include: { service: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+  }
+
+  @Get('finance')
+  @RequirePermissions(Permissions.ADMIN_OVERVIEW_READ)
+  @ApiOperation({ summary: 'Compute real separated financial metrics from PostgreSQL records' })
+  async financeSummary() {
+    const [memberships, payments, payables] = await Promise.all([
+      this.prisma.membership.findMany(),
+      this.prisma.paymentTransaction.findMany({ where: { status: 'SUCCEEDED' } }),
+      this.prisma.salonPayable.findMany(),
+    ]);
+
+    const grossCollectionsPaise = payments.reduce((s, p) => s + p.amountPaise, 0);
+    const membershipCollectionsPaise = payments
+      .filter((p) => p.provider !== 'pos_walkin')
+      .reduce((s, p) => s + p.amountPaise, 0);
+    const posWalkInPaise = payments
+      .filter((p) => p.provider === 'pos_walkin')
+      .reduce((s, p) => s + p.amountPaise, 0);
+    const salonAllocationPaise = memberships.reduce((s, m) => s + m.salonAllocationPaise, 0);
+    const platformAllocationPaise = memberships.reduce((s, m) => s + m.platformAllocationPaise, 0);
+    const pendingSalonPayablesPaise = payables
+      .filter((p) => p.status === 'PENDING')
+      .reduce((s, p) => s + p.amountPaise, 0);
+
+    return {
+      grossCollectionsPaise,
+      membershipCollectionsPaise,
+      posWalkInPaise,
+      salonAllocationPaise,
+      platformAllocationPaise,
+      pendingSalonPayablesPaise,
+      activeMembershipsCount: memberships.filter((m) => m.status === 'ACTIVE').length,
+      totalTransactionsCount: payments.length,
+      payablesCount: payables.length,
+    };
+  }
 }
 
 @Module({ controllers: [AdminController] })

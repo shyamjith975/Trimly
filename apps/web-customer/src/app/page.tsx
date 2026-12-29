@@ -16,7 +16,7 @@ import {
   Wallet,
 } from 'lucide-react';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
+import { apiFetch } from '@/lib/api';
 
 type Plan = {
   id: string;
@@ -83,11 +83,11 @@ export default function TrimlyLandingPage() {
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
   useEffect(() => {
-    fetch(`${API_URL}/plans`)
+    apiFetch('/plans', {}, false)
       .then((r) => (r.ok ? r.json() : []))
       .then((data) => setPlans(Array.isArray(data) ? data : []))
       .catch(() => {});
-    fetch(`${API_URL}/salons`)
+    apiFetch('/salons', {}, false)
       .then((r) => (r.ok ? r.json() : []))
       .then((data) => setSalons(Array.isArray(data) ? data : []))
       .catch(() => {});
@@ -143,7 +143,7 @@ export default function TrimlyLandingPage() {
         <div className="lg:col-span-7 space-y-6">
           <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#ECF4B0] text-[#1B1C19] text-xs font-semibold tracking-wide">
             <Sparkles className="h-3.5 w-3.5" />
-            Subscription Grooming Ecosystem
+            Launching in Kerala · Kozhikode · Kochi · Trivandrum · Thrissur
           </div>
 
           <h1 className="font-editorial text-5xl sm:text-6xl lg:text-[64px] leading-[1.05] text-[#1B1C19]">
@@ -374,29 +374,29 @@ export default function TrimlyLandingPage() {
         </div>
       </section>
 
-      {/* For Salon Partners & Ecosystem Portals */}
-      <section id="partners" className="max-w-6xl mx-auto px-6 py-20">
+      {/* For Salon Partners, SaaS Pricing & Ecosystem Engines */}
+      <section id="partners" className="max-w-6xl mx-auto px-6 py-20 space-y-10">
         <div className="rounded-[34px] bg-[#1B1C19] text-[#FBFAF6] p-8 sm:p-12 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
           <div className="lg:col-span-7 space-y-4">
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#D8F238]">
-              Trimly Operating Infrastructure
+              Three Business Engines
             </p>
             <h2 className="font-editorial text-4xl sm:text-5xl leading-tight">
-              Built for independent salons and operations teams.
+              Consumer memberships, Salon SaaS, and ecosystem growth.
             </h2>
             <p className="text-sm sm:text-base text-[#C6C4BA] leading-relaxed max-w-xl">
               Generate recurring monthly revenue, eliminate duplicate or screenshot redemptions, manage appointments and CRM, and track settlements backed by a double-entry financial ledger.
             </p>
             <div className="flex flex-wrap gap-3 pt-3">
               <a
-                href="http://localhost:3002"
+                href="/salon"
                 className="px-6 py-3.5 rounded-full bg-[#D8F238] text-[#1B1C19] text-sm font-semibold hover:bg-[#CCE72C] inline-flex items-center gap-2"
               >
                 <Store className="h-4 w-4" />
-                Open Salon Partner Portal
+                Open Salon Partner OS
               </a>
               <a
-                href="http://localhost:3000"
+                href="/admin"
                 className="px-6 py-3.5 rounded-full bg-[#2A2B26] text-[#FBFAF6] text-sm font-semibold hover:bg-[#383932] inline-flex items-center gap-2"
               >
                 <ShieldCheck className="h-4 w-4 text-[#D8F238]" />
@@ -408,8 +408,8 @@ export default function TrimlyLandingPage() {
           <div className="lg:col-span-5 grid grid-cols-2 gap-3.5 text-xs">
             {[
               { icon: QrCode, title: 'Server QR Checks', desc: 'Short-lived revocable tokens' },
-              { icon: Wallet, title: 'Double-Entry Ledger', desc: 'Separated payables & fees' },
-              { icon: Clock, title: 'Appointment Engine', desc: 'No double bookings' },
+              { icon: Wallet, title: 'Double-Entry Ledger', desc: '84.51% salon · 15.49% platform' },
+              { icon: Clock, title: 'AI Style Studio', desc: 'Optional ₹49/mo add-on' },
               { icon: ShieldCheck, title: 'Closure Protection', desc: 'Transfer or refund flows' },
             ].map(({ icon: Icon, title, desc }) => (
               <div key={title} className="rounded-2xl bg-[#262722] p-4 space-y-2">
@@ -419,6 +419,24 @@ export default function TrimlyLandingPage() {
               </div>
             ))}
           </div>
+        </div>
+
+        {/* Salon SaaS Tiers */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          {[
+            { name: 'Starter SaaS', price: '₹499/mo', bg: 'bg-[#FBFAF6] border border-[#E6E2D8]', perks: 'Appointments · Customer DB · Basic membership verification · Daily booking reports' },
+            { name: 'Growth SaaS', price: '₹999/mo', bg: 'bg-[#DCE3CC]', perks: 'Everything in Starter · Full CRM · Staff management · Retention & revenue analytics · Reminders' },
+            { name: 'Business Pro', price: '₹1,999/mo', bg: 'bg-[#ECF4B0]', perks: 'Everything in Growth · Marketing automation · Loyalty · AI business insights · Multi-branch' },
+          ].map((tier) => (
+            <div key={tier.name} className={`rounded-[28px] p-6 ${tier.bg} space-y-3`}>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#5C5B53]">B2B Salon Software</p>
+              <div className="flex items-baseline justify-between">
+                <h3 className="font-editorial text-2xl">{tier.name}</h3>
+                <span className="font-editorial text-2xl">{tier.price}</span>
+              </div>
+              <p className="text-xs text-[#5C5B53] leading-relaxed">{tier.perks}</p>
+            </div>
+          ))}
         </div>
       </section>
 
@@ -467,12 +485,12 @@ export default function TrimlyLandingPage() {
               <p className="text-[11px] uppercase tracking-[0.14em] text-[#9E9C93] font-semibold">Applications</p>
               <Link href="/login" className="block hover:text-white">Customer Login</Link>
               <Link href="/dashboard" className="block hover:text-white">Customer Dashboard</Link>
-              <a href="http://localhost:3002" className="block hover:text-white">Salon Partner Portal</a>
-              <a href="http://localhost:3000" className="block hover:text-white">Super Admin</a>
+              <a href="/salon" className="block hover:text-white">Salon Partner Portal</a>
+              <a href="/admin" className="block hover:text-white">Super Admin</a>
             </div>
             <div className="space-y-2">
               <p className="text-[11px] uppercase tracking-[0.14em] text-[#9E9C93] font-semibold">Platform</p>
-              <a href="http://localhost:4000/api/docs" target="_blank" rel="noreferrer" className="block hover:text-white">OpenAPI / Swagger</a>
+              <a href="/api/docs" target="_blank" rel="noreferrer" className="block hover:text-white">OpenAPI / Swagger</a>
               <a href="#plans" className="block hover:text-white">Membership Plans</a>
               <a href="#faq" className="block hover:text-white">FAQ</a>
             </div>

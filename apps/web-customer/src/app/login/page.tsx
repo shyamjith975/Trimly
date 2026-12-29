@@ -48,14 +48,14 @@ function LoginContent() {
 
       const roles: string[] = data.user?.roles ?? [];
       if (roles.includes('super_admin')) {
-        window.location.href = 'http://localhost:3000';
+        window.location.href = '/admin';
       } else if (roles.includes('salon_owner')) {
-        window.location.href = 'http://localhost:3002';
+        window.location.href = '/salon';
       } else {
         router.push(preselectedPlan ? `/dashboard?tab=membership&plan=${encodeURIComponent(preselectedPlan)}` : '/dashboard');
       }
     } catch {
-      setError('Could not connect to Trimly API at http://localhost:4000/api/v1');
+      setError('Could not connect to Trimly API.');
     } finally {
       setLoading(false);
     }
@@ -242,8 +242,8 @@ function LoginContent() {
                 </button>
               </div>
               <div className="pt-2 border-t border-[#E6E2D8] flex flex-wrap gap-4 text-xs text-[#6F6D64]">
-                <a href="http://localhost:3002/login" className="underline hover:text-[#1B1C19]">Salon Portal Login</a>
-                <a href="http://localhost:3000/login" className="underline hover:text-[#1B1C19]">Super Admin Login</a>
+                <a href="/salon/login" className="underline hover:text-[#1B1C19]">Salon Portal Login</a>
+                <a href="/admin/login" className="underline hover:text-[#1B1C19]">Super Admin Login</a>
               </div>
             </div>
           )}

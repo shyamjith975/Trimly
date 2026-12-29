@@ -88,7 +88,7 @@ export default function SalonLoginPage() {
 
           <p className="text-xs text-[#6F6D64]">
             Demo credentials pre-filled for <strong>Velvet Grooming Studio</strong>.{' '}
-            <a href="http://localhost:3001" className="underline hover:text-[#1B1C19]">Customer site</a>
+            <a href="/" className="underline hover:text-[#1B1C19]">Customer site</a>
           </p>
         </div>
       </div>

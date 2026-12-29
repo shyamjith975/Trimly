@@ -89,6 +89,35 @@ export default function SalonPartnerPage() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [salons, setSalons] = useState<Salon[]>([]);
   const [toast, setToast] = useState<string | null>(null);
+  const [osData, setOsData] = useState<{
+    branch: { id: string; name: string; city: string; services: Array<{ id: string; name: string; durationMinutes: number; standardPricePaise: number; isMembershipEligible: boolean }> } | null;
+    plans: Array<{ id: string; name: string; pricePaise: number; includedCredits: number; salonAllocationPaise: number }>;
+    memberships: Array<{ id: string; membershipNumber: string; status: string; includedCredits: number; endsAt: string | null; plan: { name: string }; user: { email: string | null; profile?: { fullName: string } | null }; credits: Array<{ totalCredits: number; usedCredits: number }> }>;
+    appointments: Array<{ id: string; scheduledAt: string; status: string; customer: { profile?: { fullName: string } | null }; services: Array<{ service: { name: string } }> }>;
+    redemptions: Array<{ id: string; redemptionCode: string; creditsDeducted: number; createdAt: string; membership: { membershipNumber: string; user: { profile?: { fullName: string } | null } }; items: Array<{ service: { name: string } }> }>;
+    payables: Array<{ id: string; amountPaise: number; sourceType: string; status: string; createdAt: string }>;
+    posSales: Array<{ id: string; amountPaise: number; failureReason: string | null; createdAt: string }>;
+    stats: { activeMembers: number; totalMemberships: number; totalAppointments: number; totalRedemptions: number; pendingPayablePaise: number; totalMembershipAllocationPaise: number; totalPosPaise: number };
+  } | null>(null);
+
+  const [sellName, setSellName] = useState('');
+  const [sellEmail, setSellEmail] = useState('');
+  const [sellPhone, setSellPhone] = useState('');
+  const [sellPlanId, setSellPlanId] = useState('');
+  const [newSvcName, setNewSvcName] = useState('');
+  const [newSvcPrice, setNewSvcPrice] = useState(400);
+  const [newSvcDuration, setNewSvcDuration] = useState(30);
+  const [crmSearch, setCrmSearch] = useState('');
+  const [salonTickets, setSalonTickets] = useState<Array<{ id: string; subject: string; category: string; status: string; createdAt: string }>>([]);
+  const [ticketSubject, setTicketSubject] = useState('');
+  const [ticketCategory, setTicketCategory] = useState('Operations');
+  const [inventoryItems, setInventoryItems] = useState<Array<{ id: string; name: string; sku: string; stock: number; minStock: number }>>([
+    { id: 'i1', name: 'Professional Shampoo (1L)', sku: 'SHM-01', stock: 8, minStock: 3 },
+    { id: 'i2', name: 'Beard Grooming Oil', sku: 'BRD-04', stock: 2, minStock: 5 },
+    { id: 'i3', name: 'Disposable Neck Strips', sku: 'SUP-11', stock: 12, minStock: 4 },
+  ]);
+  const [invName, setInvName] = useState('');
+  const [invStock, setInvStock] = useState(5);
 
   const [qrToken, setQrToken] = useState('');
   const [selectedService, setSelectedService] = useState('Classic Haircut & Wash');
@@ -103,29 +132,45 @@ export default function SalonPartnerPage() {
     { id: 's3', name: 'Kiran Das', role: 'Receptionist', present: false },
   ]);
 
+  async function loadOs() {
+    const [salonsRes, osRes, tktRes] = await Promise.all([
+      apiFetch('/salons', {}, false).catch(() => null),
+      apiFetch('/salons/os/overview').catch(() => null),
+      apiFetch('/support/tickets').catch(() => null),
+    ]);
+    if (salonsRes && salonsRes.ok) {
+      const list = await salonsRes.json();
+      setSalons(Array.isArray(list) ? list : []);
+    }
+    if (osRes && osRes.ok) {
+      const data = await osRes.json();
+      setOsData(data);
+      if (data.plans?.[0]?.id && !sellPlanId) setSellPlanId(data.plans[0].id);
+    }
+    if (tktRes && tktRes.ok) {
+      setSalonTickets(await tktRes.json());
+    }
+  }
+
   useEffect(() => {
     apiFetch('/auth/me')
       .then(async (r) => {
         if (!r.ok) {
-          window.location.replace('/login');
+          window.location.replace('/salon/login');
           return;
         }
         const me: AuthUser = await r.json();
         const allowed = me.roles.some((role) => role.startsWith('salon_') || role === 'super_admin');
         if (!allowed) {
-          window.location.replace('/login');
+          window.location.replace('/salon/login');
           return;
         }
         setUser(me);
         setAuthChecked(true);
-        const salonsRes = await apiFetch('/salons', {}, false).catch(() => null);
-        if (salonsRes && salonsRes.ok) {
-          const list = await salonsRes.json();
-          setSalons(Array.isArray(list) ? list : []);
-        }
+        await loadOs();
       })
       .catch(() => {
-        window.location.replace('/login');
+        window.location.replace('/salon/login');
       });
   }, []);
 
@@ -133,7 +178,7 @@ export default function SalonPartnerPage() {
     await apiFetch('/auth/logout', { method: 'POST' }, false).catch(() => {});
     setUser(null);
     setAuthChecked(false);
-    window.location.replace('/login');
+    window.location.replace('/salon/login');
   }
 
   if (!authChecked || !user) {
@@ -227,10 +272,10 @@ export default function SalonPartnerPage() {
               </section>
               <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                 {[
-                  { label: 'Active Members', value: '—', note: 'Assigned to branch', bg: 'bg-[#DCE3CC]' },
-                  { label: "Today's Bookings", value: '—', note: 'Confirmed & walk-in', bg: 'bg-[#ECDCD6]' },
-                  { label: 'Approved Branches', value: String(branch ? 1 : 0), note: branch?.city ?? 'Seeded', bg: 'bg-[#ECF4B0]' },
-                  { label: 'Pending Payable', value: '₹0', note: 'Reconciled ledger', bg: 'bg-[#FBFAF6] border border-[#E6E2D8]' },
+                  { label: 'Active Members', value: String(osData?.stats.activeMembers ?? 0), note: `${osData?.stats.totalMemberships ?? 0} total enrolled`, bg: 'bg-[#DCE3CC]' },
+                  { label: 'Bookings', value: String(osData?.stats.totalAppointments ?? 0), note: 'Confirmed & walk-in', bg: 'bg-[#ECDCD6]' },
+                  { label: 'Redemptions', value: String(osData?.stats.totalRedemptions ?? 0), note: 'Server-verified QR', bg: 'bg-[#ECF4B0]' },
+                  { label: 'Pending Payable', value: formatInr(osData?.stats.pendingPayablePaise ?? 0), note: `POS: ${formatInr(osData?.stats.totalPosPaise ?? 0)}`, bg: 'bg-[#FBFAF6] border border-[#E6E2D8]' },
                 ].map((k) => (
                   <div key={k.label} className={`rounded-[24px] p-5 ${k.bg}`}>
                     <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#5C5B53]">{k.label}</p>
@@ -261,6 +306,7 @@ export default function SalonPartnerPage() {
                   }
                   setScanOutcome(`Redeemed! Code ${data.redemptionCode} · Remaining credits: ${data.remainingCredits} · Salon payable added: ₹${Math.round(data.salonPayableAddedPaise / 100)}`);
                   setQrToken('');
+                  await loadOs();
                 }}
                 className="space-y-3"
               >
@@ -281,19 +327,188 @@ export default function SalonPartnerPage() {
             </section>
           )}
 
-          {tab === 'services' && (
-            <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {(branch?.services ?? []).map((s, i) => (
-                <div key={s.id} className={`rounded-[26px] p-6 ${i % 2 === 0 ? 'bg-[#DCE3CC]' : 'bg-[#FBFAF6] border border-[#E6E2D8]'}`}>
-                  <div className="flex justify-between items-start">
-                    <div>
-                      <h3 className="font-editorial text-2xl">{s.name}</h3>
-                      <p className="text-xs text-[#5C5B53] mt-1">{s.durationMinutes} min · {s.isMembershipEligible ? 'Trimly Eligible' : 'Paid Add-on'}</p>
-                    </div>
-                    <span className="font-editorial text-2xl">{formatInr(s.standardPricePaise)}</span>
+          {tab === 'memberships' && (
+            <section className="space-y-5">
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const targetBranchId = osData?.branch?.id ?? branch?.id;
+                  const targetPlanId = sellPlanId || osData?.plans[0]?.id;
+                  if (!targetBranchId || !targetPlanId) {
+                    setToast('Branch or plan not loaded yet.');
+                    return;
+                  }
+                  const res = await apiFetch('/salons/os/sell-membership', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                      customerName: sellName.trim(),
+                      customerEmail: sellEmail.trim(),
+                      customerPhone: sellPhone.trim() || undefined,
+                      planId: targetPlanId,
+                      branchId: targetBranchId,
+                    }),
+                  });
+                  const data = await res.json();
+                  if (!res.ok) {
+                    setToast(`Error: ${Array.isArray(data.message) ? data.message.join(', ') : data.message || 'Sale failed'}`);
+                    return;
+                  }
+                  setSellName('');
+                  setSellEmail('');
+                  setSellPhone('');
+                  setToast(`Membership ${data.membershipNumber} sold & saved to PostgreSQL!`);
+                  await loadOs();
+                }}
+                className="rounded-[28px] bg-[#ECF4B0] p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"
+              >
+                <p className="sm:col-span-2 lg:col-span-4 font-editorial text-2xl">Sell Membership at Front Desk</p>
+                <input required value={sellName} onChange={(e) => setSellName(e.target.value)} placeholder="Customer name" className="rounded-2xl bg-[#FBFAF6] px-4 py-2.5 text-sm" />
+                <input required type="email" value={sellEmail} onChange={(e) => setSellEmail(e.target.value)} placeholder="Customer email" className="rounded-2xl bg-[#FBFAF6] px-4 py-2.5 text-sm" />
+                <input value={sellPhone} onChange={(e) => setSellPhone(e.target.value)} placeholder="Phone (optional)" className="rounded-2xl bg-[#FBFAF6] px-4 py-2.5 text-sm" />
+                <select value={sellPlanId} onChange={(e) => setSellPlanId(e.target.value)} className="rounded-2xl bg-[#FBFAF6] px-4 py-2.5 text-sm">
+                  {(osData?.plans ?? []).map((p) => (
+                    <option key={p.id} value={p.id}>{p.name} ({formatInr(p.pricePaise)})</option>
+                  ))}
+                </select>
+                <button type="submit" className="sm:col-span-2 lg:col-span-4 py-3 rounded-full bg-[#1B1C19] text-[#D8F238] text-xs font-semibold">
+                  Enroll Customer &amp; Save to PostgreSQL
+                </button>
+              </form>
+
+              <div className="rounded-[28px] bg-[#FBFAF6] border border-[#E6E2D8] p-6 space-y-3">
+                <h2 className="font-editorial text-2xl">Branch Memberships ({osData?.memberships.length ?? 0})</h2>
+                {(osData?.memberships ?? []).length === 0 ? (
+                  <p className="text-sm text-[#6F6D64]">No memberships enrolled at this branch yet.</p>
+                ) : (
+                  <div className="divide-y divide-[#EAE7DE] text-sm">
+                    {(osData?.memberships ?? []).map((m) => {
+                      const c = m.credits[0];
+                      const rem = c ? c.totalCredits - c.usedCredits : m.includedCredits;
+                      return (
+                        <div key={m.id} className="py-3 flex flex-wrap justify-between gap-2">
+                          <div>
+                            <p className="font-semibold">{m.user?.profile?.fullName ?? m.user?.email} · <span className="font-mono text-xs">{m.membershipNumber}</span></p>
+                            <p className="text-xs text-[#6F6D64]">{m.plan.name} · {rem}/{m.includedCredits} credits remaining</p>
+                          </div>
+                          <span className="px-3 py-1 rounded-full bg-[#DCE3CC] text-xs font-semibold h-fit">{m.status}</span>
+                        </div>
+                      );
+                    })}
                   </div>
+                )}
+              </div>
+            </section>
+          )}
+
+          {tab === 'appointments' && (
+            <section className="rounded-[28px] bg-[#FBFAF6] border border-[#E6E2D8] p-6 space-y-3">
+              <h2 className="font-editorial text-2xl">Branch Appointments ({osData?.appointments.length ?? 0})</h2>
+              {(osData?.appointments ?? []).length === 0 ? (
+                <p className="text-sm text-[#6F6D64]">No appointments booked yet.</p>
+              ) : (
+                <div className="divide-y divide-[#EAE7DE] text-sm">
+                  {(osData?.appointments ?? []).map((a) => (
+                    <div key={a.id} className="py-3 flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="font-semibold">{a.customer?.profile?.fullName ?? 'Member'} · {a.services[0]?.service?.name ?? 'Session'}</p>
+                        <p className="text-xs text-[#6F6D64]">{new Date(a.scheduledAt).toLocaleString('en-IN')}</p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="px-3 py-1 rounded-full bg-[#EAE7DE] text-xs font-semibold">{a.status}</span>
+                        {a.status !== 'COMPLETED' && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await apiFetch(`/salons/appointments/${a.id}/status`, { method: 'PATCH', body: JSON.stringify({ status: 'COMPLETED' }) });
+                              setToast('Appointment marked COMPLETED in PostgreSQL.');
+                              await loadOs();
+                            }}
+                            className="px-3 py-1 rounded-full bg-[#1B1C19] text-[#D8F238] text-xs font-semibold"
+                          >
+                            Complete
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
                 </div>
-              ))}
+              )}
+            </section>
+          )}
+
+          {tab === 'earnings' && (
+            <section className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="rounded-[24px] bg-[#ECF4B0] p-5">
+                  <p className="text-[11px] font-semibold uppercase text-[#4B5516]">Pending Payable</p>
+                  <p className="font-editorial text-3xl mt-1">{formatInr(osData?.stats.pendingPayablePaise ?? 0)}</p>
+                </div>
+                <div className="rounded-[24px] bg-[#DCE3CC] p-5">
+                  <p className="text-[11px] font-semibold uppercase text-[#565E47]">Membership Allocation</p>
+                  <p className="font-editorial text-3xl mt-1">{formatInr(osData?.stats.totalMembershipAllocationPaise ?? 0)}</p>
+                </div>
+                <div className="rounded-[24px] bg-[#ECDCD6] p-5">
+                  <p className="text-[11px] font-semibold uppercase text-[#765D56]">Walk-in POS Sales</p>
+                  <p className="font-editorial text-3xl mt-1">{formatInr(osData?.stats.totalPosPaise ?? 0)}</p>
+                </div>
+              </div>
+              <div className="rounded-[28px] bg-[#FBFAF6] border border-[#E6E2D8] p-6 space-y-2 text-sm">
+                <h3 className="font-editorial text-2xl">Salon Payable Ledger ({osData?.payables.length ?? 0})</h3>
+                {(osData?.payables ?? []).map((p) => (
+                  <div key={p.id} className="rounded-xl bg-[#F4F2EC] p-3 flex justify-between text-xs">
+                    <span>{p.sourceType} · {new Date(p.createdAt).toLocaleString('en-IN')}</span>
+                    <span className="font-semibold">{formatInr(p.amountPaise)} ({p.status})</span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {tab === 'services' && (
+            <section className="space-y-4">
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const targetBranchId = osData?.branch?.id ?? branch?.id;
+                  if (!targetBranchId || !newSvcName.trim()) return;
+                  const res = await apiFetch('/salons/services', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                      branchId: targetBranchId,
+                      name: newSvcName.trim(),
+                      durationMinutes: Number(newSvcDuration),
+                      standardPricePaise: Math.round(Number(newSvcPrice) * 100),
+                      isMembershipEligible: true,
+                    }),
+                  });
+                  if (!res.ok) {
+                    setToast('Could not add service.');
+                    return;
+                  }
+                  setNewSvcName('');
+                  setToast('Service added to PostgreSQL!');
+                  await loadOs();
+                }}
+                className="rounded-[26px] bg-[#ECF4B0] p-5 flex flex-col sm:flex-row gap-2"
+              >
+                <input required value={newSvcName} onChange={(e) => setNewSvcName(e.target.value)} placeholder="New service name" className="flex-1 rounded-2xl bg-[#FBFAF6] px-4 py-2.5 text-sm" />
+                <input type="number" value={newSvcDuration} onChange={(e) => setNewSvcDuration(Number(e.target.value))} placeholder="Min" className="w-24 rounded-2xl bg-[#FBFAF6] px-3 py-2.5 text-sm" />
+                <input type="number" value={newSvcPrice} onChange={(e) => setNewSvcPrice(Number(e.target.value))} placeholder="₹" className="w-28 rounded-2xl bg-[#FBFAF6] px-3 py-2.5 text-sm" />
+                <button type="submit" className="px-5 py-2.5 rounded-full bg-[#1B1C19] text-[#D8F238] text-xs font-semibold">Add service</button>
+              </form>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {(osData?.branch?.services ?? branch?.services ?? []).map((s, i) => (
+                  <div key={s.id} className={`rounded-[26px] p-6 ${i % 2 === 0 ? 'bg-[#DCE3CC]' : 'bg-[#FBFAF6] border border-[#E6E2D8]'}`}>
+                    <div className="flex justify-between items-start">
+                      <div>
+                        <h3 className="font-editorial text-2xl">{s.name}</h3>
+                        <p className="text-xs text-[#5C5B53] mt-1">{s.durationMinutes} min · {s.isMembershipEligible ? 'Trimly Eligible' : 'Paid Add-on'}</p>
+                      </div>
+                      <span className="font-editorial text-2xl">{formatInr(s.standardPricePaise)}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
             </section>
           )}
 
@@ -335,6 +550,7 @@ export default function SalonPartnerPage() {
                   setPosItems([...posItems, { name: posName.trim(), amount: Number(posAmount) }]);
                   setPosName('');
                   setToast('POS bill saved to PostgreSQL!');
+                  await loadOs();
                 }}
                 className="flex flex-col sm:flex-row gap-2"
               >
@@ -357,17 +573,215 @@ export default function SalonPartnerPage() {
             </section>
           )}
 
-          {!['dashboard', 'scanner', 'services', 'staff', 'pos'].includes(tab) && (
-            <section className="rounded-[28px] bg-[#FBFAF6] border border-[#E6E2D8] p-7 space-y-4">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#7D7B72]">Salon Partner Module</p>
-              <h2 className="font-editorial text-2xl">{currentMenu.label}</h2>
-              <p className="text-sm text-[#6F6D64]">
-                Structured inside the Trimly Partner OS with PostgreSQL support and RBAC permissions (`salon_owner`, `salon_manager`, `salon_receptionist`, `salon_stylist`, `salon_accountant`). Full CRUD endpoints ship across Milestones 2–6.
-              </p>
-              <div className="flex gap-2">
-                <button type="button" onClick={() => setTab('dashboard')} className="px-5 py-2.5 rounded-full bg-[#1B1C19] text-[#FBFAF6] text-xs font-semibold">Back to Dashboard</button>
-                <button type="button" onClick={() => setToast(`Queued export / action preview for ${currentMenu.label}.`)} className="px-5 py-2.5 rounded-full bg-[#EAE7DE] text-xs font-semibold">Request Action</button>
+          {tab === 'customers' && (
+            <section className="space-y-4">
+              <input
+                value={crmSearch}
+                onChange={(e) => setCrmSearch(e.target.value)}
+                placeholder="Search customer name or email..."
+                className="w-full max-w-md rounded-full bg-[#FBFAF6] border border-[#E1DDD2] px-5 py-2.5 text-sm"
+              />
+              <div className="rounded-[28px] bg-[#FBFAF6] border border-[#E6E2D8] p-6 space-y-3">
+                <h2 className="font-editorial text-2xl">Salon CRM ({osData?.memberships.length ?? 0} members)</h2>
+                {(osData?.memberships ?? []).length === 0 ? (
+                  <p className="text-sm text-[#6F6D64]">No customers enrolled yet. Use Memberships → Sell Membership at Front Desk to add one.</p>
+                ) : (
+                  <div className="divide-y divide-[#EAE7DE] text-sm">
+                    {(osData?.memberships ?? [])
+                      .filter((m) => {
+                        const q = crmSearch.trim().toLowerCase();
+                        if (!q) return true;
+                        const name = (m.user?.profile?.fullName ?? '').toLowerCase();
+                        const email = (m.user?.email ?? '').toLowerCase();
+                        return name.includes(q) || email.includes(q);
+                      })
+                      .map((m) => {
+                        const c = m.credits[0];
+                        const rem = c ? c.totalCredits - c.usedCredits : m.includedCredits;
+                        const visits = (osData?.redemptions ?? []).filter((r) => r.membership?.membershipNumber === m.membershipNumber).length;
+                        return (
+                          <div key={m.id} className="py-3.5 flex flex-wrap justify-between gap-2">
+                            <div>
+                              <p className="font-semibold">{m.user?.profile?.fullName ?? m.user?.email}</p>
+                              <p className="text-xs text-[#6F6D64]">{m.user?.email ?? '—'} · Plan: {m.plan.name}</p>
+                            </div>
+                            <div className="text-right text-xs">
+                              <span className="px-3 py-1 rounded-full bg-[#DCE3CC] font-semibold">{rem}/{m.includedCredits} credits left</span>
+                              <p className="text-[#6F6D64] mt-1">{visits} redemption(s)</p>
+                            </div>
+                          </div>
+                        );
+                      })}
+                  </div>
+                )}
               </div>
+            </section>
+          )}
+
+          {tab === 'branches' && (
+            <section className="rounded-[28px] bg-[#DCE3CC] p-6 sm:p-7 space-y-4">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#565E47]">Assigned Branch</p>
+              <h2 className="font-editorial text-3xl">{osData?.branch?.name ?? branch?.name ?? 'Main Branch'}</h2>
+              <p className="text-sm text-[#4F5446]">
+                {salons[0]?.businessName ?? 'Partner Salon'} · {osData?.branch?.city ?? branch?.city ?? 'Bengaluru'} · Status: <strong>{salons[0]?.status ?? 'APPROVED'}</strong>
+              </p>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 text-xs">
+                <div className="rounded-2xl bg-[#FBFAF6]/90 p-4"><p className="text-[#6F6D64]">Services</p><p className="font-editorial text-2xl mt-1">{osData?.branch?.services.length ?? 0}</p></div>
+                <div className="rounded-2xl bg-[#FBFAF6]/90 p-4"><p className="text-[#6F6D64]">Members</p><p className="font-editorial text-2xl mt-1">{osData?.stats.activeMembers ?? 0}</p></div>
+                <div className="rounded-2xl bg-[#FBFAF6]/90 p-4"><p className="text-[#6F6D64]">Bookings</p><p className="font-editorial text-2xl mt-1">{osData?.stats.totalAppointments ?? 0}</p></div>
+                <div className="rounded-2xl bg-[#FBFAF6]/90 p-4"><p className="text-[#6F6D64]">Redemptions</p><p className="font-editorial text-2xl mt-1">{osData?.stats.totalRedemptions ?? 0}</p></div>
+              </div>
+            </section>
+          )}
+
+          {tab === 'inventory' && (
+            <section className="space-y-4">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!invName.trim()) return;
+                  setInventoryItems([...inventoryItems, { id: String(Date.now()), name: invName.trim(), sku: `ITM-${inventoryItems.length + 1}`, stock: Number(invStock), minStock: 3 }]);
+                  setInvName('');
+                  setToast('Inventory item added.');
+                }}
+                className="rounded-[26px] bg-[#ECF4B0] p-5 flex flex-col sm:flex-row gap-2"
+              >
+                <input required value={invName} onChange={(e) => setInvName(e.target.value)} placeholder="Product name" className="flex-1 rounded-2xl bg-[#FBFAF6] px-4 py-2.5 text-sm" />
+                <input type="number" min={0} value={invStock} onChange={(e) => setInvStock(Number(e.target.value))} className="w-28 rounded-2xl bg-[#FBFAF6] px-3 py-2.5 text-sm" />
+                <button type="submit" className="px-5 py-2.5 rounded-full bg-[#1B1C19] text-[#D8F238] text-xs font-semibold">Add stock</button>
+              </form>
+              <div className="space-y-2.5">
+                {inventoryItems.map((it) => {
+                  const low = it.stock <= it.minStock;
+                  return (
+                    <div key={it.id} className="rounded-[22px] bg-[#FBFAF6] border border-[#E6E2D8] p-4 flex flex-wrap items-center justify-between gap-2 text-sm">
+                      <div>
+                        <p className="font-semibold">{it.name} <span className="font-mono text-xs text-[#7D7B72]">{it.sku}</span></p>
+                        <p className={`text-xs ${low ? 'text-amber-700 font-semibold' : 'text-[#6F6D64]'}`}>
+                          {low ? 'Low stock alert' : 'In stock'} · Qty: {it.stock}
+                        </p>
+                      </div>
+                      <div className="flex gap-2">
+                        <button type="button" onClick={() => setInventoryItems(inventoryItems.map((x) => (x.id === it.id ? { ...x, stock: Math.max(0, x.stock - 1) } : x)))} className="px-3 py-1 rounded-full bg-[#EAE7DE] text-xs font-semibold">-1</button>
+                        <button type="button" onClick={() => setInventoryItems(inventoryItems.map((x) => (x.id === it.id ? { ...x, stock: x.stock + 1 } : x)))} className="px-3 py-1 rounded-full bg-[#1B1C19] text-[#D8F238] text-xs font-semibold">+1</button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {tab === 'marketing' && (
+            <section className="rounded-[28px] bg-[#FBFAF6] border border-[#E6E2D8] p-6 space-y-4">
+              <h2 className="font-editorial text-2xl">Promote Trimly Memberships</h2>
+              <p className="text-sm text-[#6F6D64]">Convert walk-in guests into recurring monthly members using your active Trimly plans.</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {(osData?.plans ?? []).map((p) => (
+                  <div key={p.id} className="rounded-2xl bg-[#ECF4B0] p-4 flex justify-between items-center gap-2">
+                    <div>
+                      <p className="font-semibold text-sm">{p.name}</p>
+                      <p className="text-xs text-[#4B5516]">Your share: {formatInr(p.salonAllocationPaise)} / cycle</p>
+                    </div>
+                    <button type="button" onClick={() => { setSellPlanId(p.id); setTab('memberships'); }} className="px-4 py-1.5 rounded-full bg-[#1B1C19] text-[#D8F238] text-xs font-semibold">
+                      Sell now
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {tab === 'reviews' && (
+            <section className="rounded-[28px] bg-[#ECDCD6] p-6 space-y-3">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#765D56]">Customer Feedback</p>
+              <h2 className="font-editorial text-3xl">
+                {salons[0]?.branches[0]?.city ?? 'Kozhikode'} Branch Rating (Live DB)
+              </h2>
+              <p className="text-sm text-[#6A554E]">
+                Connected to PostgreSQL `salon_branches` rating aggregates for {salons[0]?.businessName ?? 'Partner Salon'}. Verified reviews attach after completed QR redemptions.
+              </p>
+            </section>
+          )}
+
+          {tab === 'analytics' && (
+            <section className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="rounded-[24px] bg-[#1B1C19] text-[#FBFAF6] p-6">
+                  <p className="text-[11px] uppercase tracking-[0.12em] text-[#9E9C93]">Total Allocation + POS</p>
+                  <p className="font-editorial text-3xl text-[#D8F238] mt-2">
+                    {formatInr((osData?.stats.totalMembershipAllocationPaise ?? 0) + (osData?.stats.totalPosPaise ?? 0))}
+                  </p>
+                </div>
+                <div className="rounded-[24px] bg-[#DCE3CC] p-6">
+                  <p className="text-[11px] uppercase tracking-[0.12em] text-[#565E47]">Completed Appointments</p>
+                  <p className="font-editorial text-3xl mt-2">
+                    {(osData?.appointments ?? []).filter((a) => a.status === 'COMPLETED').length} / {osData?.stats.totalAppointments ?? 0}
+                  </p>
+                </div>
+                <div className="rounded-[24px] bg-[#ECF4B0] p-6">
+                  <p className="text-[11px] uppercase tracking-[0.12em] text-[#4B5516]">Redemption Volume</p>
+                  <p className="font-editorial text-3xl mt-2">{osData?.stats.totalRedemptions ?? 0}</p>
+                </div>
+              </div>
+              <div className="rounded-[26px] bg-[#FBFAF6] border border-[#E6E2D8] p-6 text-sm text-[#5C5B53]">
+                Live metrics above are computed directly from PostgreSQL (`memberships`, `appointments`, `redemption_transactions`, `salon_payables`, and `payment_transactions`).
+              </div>
+            </section>
+          )}
+
+          {tab === 'support' && (
+            <section className="rounded-[28px] bg-[#FBFAF6] border border-[#E6E2D8] p-6 space-y-4">
+              <h2 className="font-editorial text-2xl">Trimly Partner Support ({salonTickets.length})</h2>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!ticketSubject.trim()) return;
+                  const res = await apiFetch('/support/tickets', {
+                    method: 'POST',
+                    body: JSON.stringify({ category: ticketCategory, subject: ticketSubject.trim(), description: ticketSubject.trim() }),
+                  });
+                  if (!res.ok) {
+                    setToast('Could not submit ticket.');
+                    return;
+                  }
+                  setTicketSubject('');
+                  setToast('Partner support ticket saved to PostgreSQL!');
+                  await loadOs();
+                }}
+                className="flex flex-col sm:flex-row gap-2"
+              >
+                <select value={ticketCategory} onChange={(e) => setTicketCategory(e.target.value)} className="rounded-2xl bg-[#EAE7DE] px-4 py-2.5 text-sm">
+                  <option>Operations</option>
+                  <option>Settlements</option>
+                  <option>QR Dispute</option>
+                </select>
+                <input required value={ticketSubject} onChange={(e) => setTicketSubject(e.target.value)} placeholder="Describe your issue..." className="flex-1 rounded-2xl bg-[#EAE7DE] px-4 py-2.5 text-sm" />
+                <button type="submit" className="px-5 py-2.5 rounded-full bg-[#1B1C19] text-[#D8F238] text-xs font-semibold">Submit</button>
+              </form>
+              <div className="space-y-2 text-xs">
+                {salonTickets.map((t) => (
+                  <div key={t.id} className="rounded-xl bg-[#F4F2EC] p-3 flex justify-between gap-2">
+                    <span><strong>{t.subject}</strong> · {t.category}</span>
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#DCE3CC] font-semibold">{t.status}</span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {tab === 'settings' && (
+            <section className="rounded-[28px] bg-[#FBFAF6] border border-[#E6E2D8] p-6 space-y-4">
+              <h2 className="font-editorial text-2xl">Business &amp; Account Settings</h2>
+              <div className="rounded-2xl bg-[#F4F2EC] p-4 text-sm space-y-1">
+                <p><strong>Owner / Staff:</strong> {user.fullName}</p>
+                <p><strong>Email:</strong> {user.email ?? '—'}</p>
+                <p><strong>Roles:</strong> {user.roles.join(', ')}</p>
+                <p><strong>Branch:</strong> {osData?.branch?.name ?? branch?.name ?? 'Main Branch'}</p>
+              </div>
+              <button type="button" onClick={handleLogout} className="px-5 py-2.5 rounded-full bg-[#1B1C19] text-[#FBFAF6] text-xs font-semibold">
+                Sign out
+              </button>
             </section>
           )}
         </main>

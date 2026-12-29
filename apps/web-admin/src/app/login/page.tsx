@@ -88,7 +88,7 @@ export default function AdminLoginPage() {
 
           <p className="text-xs text-[#6F6D64]">
             Demo credentials pre-filled for local testing.{' '}
-            <a href="http://localhost:3001" className="underline hover:text-[#1B1C19]">Trimly landing page</a>
+            <a href="/" className="underline hover:text-[#1B1C19]">Trimly landing page</a>
           </p>
         </div>
       </div>

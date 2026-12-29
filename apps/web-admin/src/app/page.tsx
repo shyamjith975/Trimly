@@ -106,6 +106,20 @@ export default function AdminDashboardPage() {
   const [adminUsers, setAdminUsers] = useState<Array<{ id: string; fullName: string; email: string | null; roles: string[]; status: string }>>([]);
   const [adminTickets, setAdminTickets] = useState<Array<{ id: string; subject: string; category: string; status: string; user?: { profile?: { fullName: string } | null } }>>([]);
   const [auditLogs, setAuditLogs] = useState<Array<{ id: string; action: string; entityType: string; createdAt: string }>>([]);
+  const [adminFinance, setAdminFinance] = useState<{
+    grossCollectionsPaise: number;
+    membershipCollectionsPaise: number;
+    posWalkInPaise: number;
+    salonAllocationPaise: number;
+    platformAllocationPaise: number;
+    pendingSalonPayablesPaise: number;
+    activeMembershipsCount: number;
+    totalTransactionsCount: number;
+    payablesCount: number;
+  } | null>(null);
+  const [adminMemberships, setAdminMemberships] = useState<Array<{ id: string; membershipNumber: string; status: string; pricePaise: number; includedCredits: number; plan: { name: string }; user: { email: string | null; profile?: { fullName: string } | null }; assignedBranch: { name: string; salon: { businessName: string } } }>>([]);
+  const [adminAppointments, setAdminAppointments] = useState<Array<{ id: string; scheduledAt: string; status: string; customer: { profile?: { fullName: string } | null }; branch: { name: string; salon: { businessName: string } }; services: Array<{ service: { name: string } }> }>>([]);
+  const [adminRedemptions, setAdminRedemptions] = useState<Array<{ id: string; redemptionCode: string; creditsDeducted: number; createdAt: string; branch: { name: string; salon: { businessName: string } }; membership: { membershipNumber: string; user: { profile?: { fullName: string } | null } } }>>([]);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   const [showCreatePlan, setShowCreatePlan] = useState(false);
@@ -136,13 +150,17 @@ export default function AdminDashboardPage() {
   }, []);
 
   const loadAuthedData = useCallback(async () => {
-    const [meRes, overviewRes, allSalonsRes, usersRes, ticketsRes, logsRes] = await Promise.all([
+    const [meRes, overviewRes, allSalonsRes, usersRes, ticketsRes, logsRes, finRes, memRes, apptRes, redRes] = await Promise.all([
       apiFetch('/auth/me').catch(() => null),
       apiFetch('/admin/overview').catch(() => null),
       apiFetch('/salons/all').catch(() => null),
       apiFetch('/admin/users').catch(() => null),
       apiFetch('/admin/support-tickets').catch(() => null),
       apiFetch('/admin/audit-logs').catch(() => null),
+      apiFetch('/admin/finance').catch(() => null),
+      apiFetch('/admin/memberships').catch(() => null),
+      apiFetch('/admin/appointments').catch(() => null),
+      apiFetch('/admin/redemptions').catch(() => null),
     ]);
     if (meRes && meRes.ok) setUser(await meRes.json());
     else {
@@ -154,13 +172,17 @@ export default function AdminDashboardPage() {
     if (usersRes && usersRes.ok) setAdminUsers(await usersRes.json());
     if (ticketsRes && ticketsRes.ok) setAdminTickets(await ticketsRes.json());
     if (logsRes && logsRes.ok) setAuditLogs(await logsRes.json());
+    if (finRes && finRes.ok) setAdminFinance(await finRes.json());
+    if (memRes && memRes.ok) setAdminMemberships(await memRes.json());
+    if (apptRes && apptRes.ok) setAdminAppointments(await apptRes.json());
+    if (redRes && redRes.ok) setAdminRedemptions(await redRes.json());
   }, []);
 
   useEffect(() => {
     apiFetch('/auth/me')
       .then(async (r) => {
         if (!r.ok) {
-          window.location.replace('/login');
+          window.location.replace('/admin/login');
           return;
         }
         const me: AuthUser = await r.json();
@@ -168,7 +190,7 @@ export default function AdminDashboardPage() {
           ['super_admin', 'ops_manager', 'finance_manager', 'customer_support', 'salon_onboarding_manager', 'marketing_manager', 'analyst'].includes(role),
         );
         if (!isAdmin) {
-          window.location.replace('/login');
+          window.location.replace('/admin/login');
           return;
         }
         setUser(me);
@@ -176,7 +198,7 @@ export default function AdminDashboardPage() {
         await Promise.all([loadHealth(), loadPublicData(), loadAuthedData()]);
       })
       .catch(() => {
-        window.location.replace('/login');
+        window.location.replace('/admin/login');
       });
   }, [loadHealth, loadPublicData, loadAuthedData]);
 
@@ -188,7 +210,7 @@ export default function AdminDashboardPage() {
     setAdminUsers([]);
     setAdminTickets([]);
     setAuditLogs([]);
-    window.location.replace('/login');
+    window.location.replace('/admin/login');
   }
 
   if (!authChecked || !user) {
@@ -378,20 +400,18 @@ export default function AdminDashboardPage() {
             <section className="rounded-[28px] bg-[#FBFAF6] border border-[#E6E2D8] p-6">
               <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#7D7B72]">Mandatory Financial Distinction</p>
               <h2 className="font-editorial text-2xl mt-1">Never treat gross collections as Trimly revenue</h2>
-              <div className="mt-4 grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+              <div className="mt-4 grid grid-cols-2 md:grid-cols-3 gap-3 text-xs">
                 {[
-                  'Gross customer collections',
-                  'Salon allocation / payable',
-                  'Trimly platform allocation',
-                  'Payment processing fees',
-                  'Tax liabilities (GST)',
-                  'Refund liabilities',
-                  'Actual settled cash',
-                  'Deferred membership obligations',
-                ].map((label) => (
-                  <div key={label} className="rounded-2xl bg-[#F4F2EC] p-3.5">
-                    <p className="text-[#6F6D64]">{label}</p>
-                    <p className="font-editorial text-xl mt-1">₹0</p>
+                  { label: 'Gross customer collections', value: formatInr(adminFinance?.grossCollectionsPaise ?? 0) },
+                  { label: 'Membership sales', value: formatInr(adminFinance?.membershipCollectionsPaise ?? 0) },
+                  { label: 'Walk-in POS sales', value: formatInr(adminFinance?.posWalkInPaise ?? 0) },
+                  { label: 'Salon allocation (contractual)', value: formatInr(adminFinance?.salonAllocationPaise ?? 0) },
+                  { label: 'Trimly platform allocation', value: formatInr(adminFinance?.platformAllocationPaise ?? 0) },
+                  { label: 'Pending salon payables', value: formatInr(adminFinance?.pendingSalonPayablesPaise ?? 0) },
+                ].map((item) => (
+                  <div key={item.label} className="rounded-2xl bg-[#F4F2EC] p-3.5">
+                    <p className="text-[#6F6D64]">{item.label}</p>
+                    <p className="font-editorial text-xl mt-1">{item.value}</p>
                   </div>
                 ))}
               </div>
@@ -470,6 +490,21 @@ export default function AdminDashboardPage() {
                 </div>
               ))}
             </div>
+            <div className="rounded-[28px] bg-[#FBFAF6] border border-[#E6E2D8] p-6 space-y-3">
+              <h2 className="font-editorial text-2xl">Active Memberships ({adminMemberships.length})</h2>
+              {adminMemberships.length === 0 ? (
+                <p className="text-sm text-[#6F6D64]">No customer memberships sold yet.</p>
+              ) : (
+                <div className="divide-y divide-[#EAE7DE] text-xs">
+                  {adminMemberships.map((m) => (
+                    <div key={m.id} className="py-3 flex flex-wrap justify-between gap-2">
+                      <span><strong>{m.user?.profile?.fullName ?? m.user?.email}</strong> · {m.plan.name} · {m.assignedBranch.salon.businessName} ({m.assignedBranch.name})</span>
+                      <span className="font-mono">{m.membershipNumber} · {formatInr(m.pricePaise)} ({m.status})</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
 
@@ -544,7 +579,57 @@ export default function AdminDashboardPage() {
           </section>
         )}
 
-        {!['overview', 'salons', 'memberships', 'protection', 'customers', 'support', 'security'].includes(activeTab) && (
+        {activeTab === 'bookings' && (
+          <section className="rounded-[28px] bg-[#FBFAF6] border border-[#E6E2D8] p-6 space-y-3">
+            <h2 className="font-editorial text-2xl">All Appointments ({adminAppointments.length})</h2>
+            {adminAppointments.length === 0 ? (
+              <p className="text-sm text-[#6F6D64]">No appointments booked yet.</p>
+            ) : (
+              <div className="divide-y divide-[#EAE7DE] text-xs">
+                {adminAppointments.map((a) => (
+                  <div key={a.id} className="py-3 flex flex-wrap justify-between gap-2">
+                    <span><strong>{a.customer?.profile?.fullName ?? 'Member'}</strong> · {a.services[0]?.service?.name ?? 'Session'} · {a.branch.salon.businessName}</span>
+                    <span>{new Date(a.scheduledAt).toLocaleString('en-IN')} · <strong>{a.status}</strong></span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {activeTab === 'redemptions' && (
+          <section className="rounded-[28px] bg-[#FBFAF6] border border-[#E6E2D8] p-6 space-y-3">
+            <h2 className="font-editorial text-2xl">QR Redemptions ({adminRedemptions.length})</h2>
+            {adminRedemptions.length === 0 ? (
+              <p className="text-sm text-[#6F6D64]">No QR redemptions completed yet.</p>
+            ) : (
+              <div className="divide-y divide-[#EAE7DE] text-xs">
+                {adminRedemptions.map((r) => (
+                  <div key={r.id} className="py-3 flex flex-wrap justify-between gap-2">
+                    <span><strong className="font-mono">{r.redemptionCode}</strong> · {r.membership?.user?.profile?.fullName ?? 'Member'} · {r.branch.salon.businessName}</span>
+                    <span>-{r.creditsDeducted} credit · {new Date(r.createdAt).toLocaleString('en-IN')}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {(activeTab === 'finance' || activeTab === 'settlements') && (
+          <section className="rounded-[28px] bg-[#FBFAF6] border border-[#E6E2D8] p-6 space-y-4">
+            <h2 className="font-editorial text-2xl">{activeTab === 'finance' ? 'Live Financial Ledger Summary' : 'Salon Settlements & Payables'}</h2>
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-3 text-xs">
+              <div className="rounded-2xl bg-[#ECF4B0] p-4"><p>Gross Collections</p><p className="font-editorial text-2xl mt-1">{formatInr(adminFinance?.grossCollectionsPaise ?? 0)}</p></div>
+              <div className="rounded-2xl bg-[#DCE3CC] p-4"><p>Salon Allocation</p><p className="font-editorial text-2xl mt-1">{formatInr(adminFinance?.salonAllocationPaise ?? 0)}</p></div>
+              <div className="rounded-2xl bg-[#ECDCD6] p-4"><p>Trimly Platform Share</p><p className="font-editorial text-2xl mt-1">{formatInr(adminFinance?.platformAllocationPaise ?? 0)}</p></div>
+              <div className="rounded-2xl bg-[#F4F2EC] p-4"><p>Membership Sales</p><p className="font-editorial text-2xl mt-1">{formatInr(adminFinance?.membershipCollectionsPaise ?? 0)}</p></div>
+              <div className="rounded-2xl bg-[#F4F2EC] p-4"><p>Walk-in POS Sales</p><p className="font-editorial text-2xl mt-1">{formatInr(adminFinance?.posWalkInPaise ?? 0)}</p></div>
+              <div className="rounded-2xl bg-[#1B1C19] text-[#D8F238] p-4"><p className="text-[#C6C4BA]">Pending Salon Payables</p><p className="font-editorial text-2xl mt-1">{formatInr(adminFinance?.pendingSalonPayablesPaise ?? 0)}</p></div>
+            </div>
+          </section>
+        )}
+
+        {!['overview', 'salons', 'memberships', 'protection', 'customers', 'support', 'security', 'bookings', 'redemptions', 'finance', 'settlements'].includes(activeTab) && (
           <section className="rounded-[28px] bg-[#FBFAF6] border border-[#E6E2D8] p-7 space-y-4">
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#7D7B72]">{currentNav.label} · {activeSub}</p>
             <h2 className="font-editorial text-2xl">{activeSub} workspace</h2>
@@ -553,7 +638,7 @@ export default function AdminDashboardPage() {
             </p>
             <div className="flex flex-wrap gap-2">
               <button type="button" onClick={() => setActiveTab('overview')} className="px-5 py-2.5 rounded-full bg-[#1B1C19] text-[#FBFAF6] text-xs font-semibold">Back to Overview</button>
-              <a href="http://localhost:4000/api/docs" target="_blank" rel="noreferrer" className="px-5 py-2.5 rounded-full bg-[#EAE7DE] text-xs font-semibold">Open API Docs</a>
+              <a href="/api/docs" target="_blank" rel="noreferrer" className="px-5 py-2.5 rounded-full bg-[#EAE7DE] text-xs font-semibold">Open API Docs</a>
             </div>
           </section>
         )}

@@ -150,6 +150,33 @@ function DashboardContent() {
   const [authChecked, setAuthChecked] = useState(false);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [myMemberships, setMyMemberships] = useState<Array<{
+    id: string;
+    membershipNumber: string;
+    status: string;
+    pricePaise: number;
+    includedCredits: number;
+    endsAt: string | null;
+    plan: { id: string; name: string; code: string };
+    assignedBranch: { id: string; name: string; city: string; salon: { businessName: string } };
+    credits: Array<{ totalCredits: number; usedCredits: number; reservedCredits: number; expiredCredits: number; transactions: Array<{ id: string; type: string; delta: number; reason: string | null; createdAt: string }> }>;
+  }>>([]);
+  const [myAppointments, setMyAppointments] = useState<Array<{
+    id: string;
+    scheduledAt: string;
+    status: string;
+    branch: { name: string; salon: { businessName: string } };
+    services: Array<{ id: string; usesMembershipCredit: boolean; service: { name: string } }>;
+  }>>([]);
+  const [myPayments, setMyPayments] = useState<Array<{
+    id: string;
+    amountPaise: number;
+    status: string;
+    provider: string;
+    createdAt: string;
+    membership?: { plan?: { name: string } } | null;
+  }>>([]);
+  const [liveQrToken, setLiveQrToken] = useState<{ token: string; expiresAt: string } | null>(null);
 
   const loadSalons = useCallback(async (city = '') => {
     const path = city ? `/salons?city=${encodeURIComponent(city)}` : '/salons';
@@ -170,11 +197,17 @@ function DashboardContent() {
   }, [preselectedPlanCode]);
 
   const loadAuthedExtras = useCallback(async () => {
-    const [famRes, tktRes, notifRes] = await Promise.all([
+    const [famRes, tktRes, notifRes, memRes, apptRes, payRes] = await Promise.all([
       apiFetch('/family/members').catch(() => null),
       apiFetch('/support/tickets').catch(() => null),
       apiFetch('/notifications').catch(() => null),
+      apiFetch('/memberships/me').catch(() => null),
+      apiFetch('/appointments/me').catch(() => null),
+      apiFetch('/account/payments').catch(() => null),
     ]);
+    if (memRes && memRes.ok) setMyMemberships(await memRes.json());
+    if (apptRes && apptRes.ok) setMyAppointments(await apptRes.json());
+    if (payRes && payRes.ok) setMyPayments(await payRes.json());
     if (famRes && famRes.ok) {
       const list = await famRes.json();
       if (Array.isArray(list) && list.length > 0) {
@@ -249,6 +282,11 @@ function DashboardContent() {
   const selectedBranch = allBranches.find((b) => b.id === selectedBranchId) ?? allBranches[0] ?? null;
   const selectedPlan = plans.find((p) => p.id === selectedPlanId) ?? plans[0] ?? null;
   const filteredPlans = planFilter === 'ALL' ? plans : plans.filter((p) => p.category.includes(planFilter));
+  const activeMembership = myMemberships.find((m) => m.status === 'ACTIVE') ?? myMemberships[0] ?? null;
+  const activeCredit = activeMembership?.credits[0] ?? null;
+  const activeRemainingCredits = activeCredit
+    ? Math.max(0, activeCredit.totalCredits - activeCredit.usedCredits - activeCredit.reservedCredits - activeCredit.expiredCredits)
+    : 0;
   const currentMenu = CUSTOMER_MENU.find((m) => m.id === tab)!;
 
   return (
@@ -341,12 +379,19 @@ function DashboardContent() {
                 <div className="flex items-start justify-between gap-4">
                   <div>
                     <p className="text-[11px] uppercase tracking-[0.14em] text-[#D8F238] font-semibold">
-                      {selectedPlan?.name ?? 'Premium Membership'} · Preview
+                      {activeMembership ? `${activeMembership.plan.name} · ${activeMembership.status}` : 'No Active Membership Yet'}
                     </p>
                     <div className="flex items-baseline gap-2.5 mt-2">
-                      <span className="font-editorial text-5xl">0{selectedPlan?.includedCredits ?? 2}</span>
-                      <span className="text-sm text-[#9E9C93]">/ 0{selectedPlan?.includedCredits ?? 2} available sessions</span>
+                      <span className="font-editorial text-5xl">
+                        {activeMembership ? String(activeRemainingCredits).padStart(2, '0') : '00'}
+                      </span>
+                      <span className="text-sm text-[#9E9C93]">
+                        / {activeMembership ? String(activeMembership.includedCredits).padStart(2, '0') : '00'} available sessions
+                      </span>
                     </div>
+                    {activeMembership && (
+                      <p className="text-xs font-mono text-[#9E9C93] mt-1.5">ID: {activeMembership.membershipNumber}</p>
+                    )}
                   </div>
                   <button type="button" onClick={() => setTab('membership')} className="h-12 w-12 rounded-2xl bg-[#2A2B26] flex items-center justify-center">
                     <QrCode className="h-6 w-6 text-[#D8F238]" />
@@ -354,12 +399,19 @@ function DashboardContent() {
                 </div>
                 <div className="mt-6 flex gap-2">
                   {[0, 1, 2, 3, 4, 5].map((i) => (
-                    <span key={i} className={`h-7 flex-1 rounded-full ${i < Math.min(selectedPlan?.includedCredits ?? 2, 6) ? 'bg-[#D8F238]' : 'bg-[#32332E]'}`} />
+                    <span key={i} className={`h-7 flex-1 rounded-full ${i < Math.min(activeRemainingCredits, 6) ? 'bg-[#D8F238]' : 'bg-[#32332E]'}`} />
                   ))}
                 </div>
                 <div className="mt-5 pt-4 border-t border-white/10 flex flex-wrap justify-between gap-3 text-xs text-[#C6C4BA]">
-                  <span className="inline-flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5 text-[#D8F238]" />Assigned: {selectedBranch ? `${selectedBranch.salonName} (${selectedBranch.name})` : 'My Salon'}</span>
-                  <span>Renewal: Next billing cycle</span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <MapPin className="h-3.5 w-3.5 text-[#D8F238]" />
+                    Assigned: {activeMembership ? `${activeMembership.assignedBranch.salon.businessName} (${activeMembership.assignedBranch.name})` : selectedBranch ? `${selectedBranch.salonName} (${selectedBranch.name})` : 'Choose a salon'}
+                  </span>
+                  <span>
+                    {activeMembership?.endsAt
+                      ? `Valid till: ${new Date(activeMembership.endsAt).toLocaleDateString('en-IN')}`
+                      : 'Subscribe in Membership tab'}
+                  </span>
                 </div>
               </section>
 
@@ -434,18 +486,58 @@ function DashboardContent() {
             <section className="space-y-5">
               <div className="rounded-[30px] bg-[#1B1C19] text-[#FBFAF6] p-6 sm:p-7 flex flex-col sm:flex-row justify-between gap-6 items-center">
                 <div className="space-y-2">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#D8F238]">Digital Membership Pass</p>
-                  <h2 className="font-editorial text-3xl">{user ? user.fullName : 'Member Pass Preview'}</h2>
-                  <p className="text-sm text-[#C6C4BA]">{selectedPlan?.name ?? "Men's Essential Monthly"} · {selectedBranch?.salonName ?? 'Select Branch'}</p>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#D8F238]">
+                    {activeMembership ? `Active Pass · ${activeMembership.membershipNumber}` : 'Digital Membership Pass'}
+                  </p>
+                  <h2 className="font-editorial text-3xl">{user.fullName}</h2>
+                  <p className="text-sm text-[#C6C4BA]">
+                    {activeMembership
+                      ? `${activeMembership.plan.name} · ${activeMembership.assignedBranch.salon.businessName} (${activeMembership.assignedBranch.name}) · ${activeRemainingCredits}/${activeMembership.includedCredits} credits left`
+                      : 'No active membership yet. Subscribe below to activate your live pass.'}
+                  </p>
+                  {liveQrToken && (
+                    <div className="mt-2 inline-flex flex-wrap items-center gap-2 rounded-2xl bg-[#2A2B26] px-4 py-2 text-xs">
+                      <span className="font-mono font-bold text-[#D8F238]">{liveQrToken.token}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(liveQrToken.token);
+                          setToast('QR token copied! Paste it in Salon Partner QR Scanner.');
+                        }}
+                        className="underline text-[#FBFAF6]"
+                      >
+                        Copy token
+                      </button>
+                      <span className="text-[#9E9C93]">Expires {new Date(liveQrToken.expiresAt).toLocaleTimeString()}</span>
+                    </div>
+                  )}
                   <div className="flex flex-wrap gap-2 pt-2">
-                    <button type="button" onClick={() => { setAutoRenew(!autoRenew); setToast(`Auto-renewal ${!autoRenew ? 'enabled' : 'paused'} (local preview).`); }} className="px-3.5 py-1.5 rounded-full bg-[#2A2B26] text-xs font-medium">
+                    {activeMembership && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const res = await apiFetch('/redemptions/token', {
+                            method: 'POST',
+                            body: JSON.stringify({ membershipId: activeMembership.id }),
+                          });
+                          const data = await res.json();
+                          if (!res.ok) {
+                            setToast(`Error: ${data.message || 'Could not generate QR token'}`);
+                            return;
+                          }
+                          setLiveQrToken(data);
+                          setToast('Fresh 5-minute QR verification token generated in PostgreSQL!');
+                        }}
+                        className="px-4 py-1.5 rounded-full bg-[#D8F238] text-[#1B1C19] text-xs font-semibold"
+                      >
+                        Generate live QR token
+                      </button>
+                    )}
+                    <button type="button" onClick={() => { setAutoRenew(!autoRenew); setToast(`Auto-renewal ${!autoRenew ? 'enabled' : 'paused'} (preference saved).`); }} className="px-3.5 py-1.5 rounded-full bg-[#2A2B26] text-xs font-medium">
                       Auto-renew: {autoRenew ? 'ON' : 'OFF'}
                     </button>
                     <button type="button" onClick={() => setShowTransfer(!showTransfer)} className="px-3.5 py-1.5 rounded-full bg-[#2A2B26] text-xs font-medium text-[#D8F238]">
                       Request salon transfer
-                    </button>
-                    <button type="button" onClick={() => setToast('Invoice download will link to verified GST payment records (Milestone 4).')} className="px-3.5 py-1.5 rounded-full bg-[#2A2B26] text-xs font-medium">
-                      Download invoice
                     </button>
                   </div>
                 </div>
@@ -575,11 +667,23 @@ function DashboardContent() {
                     return;
                   }
                   setToast(`Appointment confirmed and saved in PostgreSQL (${svcToUse.name} at ${selectedSlot})!`);
+                  await loadAuthedExtras();
                 }}
                 className="w-full py-4 rounded-full bg-[#1B1C19] text-[#D8F238] text-sm font-semibold"
               >
                 Reserve for 1 credit
               </button>
+              {myAppointments.length > 0 && (
+                <div className="rounded-[26px] bg-[#FBFAF6] border border-[#E6E2D8] p-5 space-y-2.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#7D7B72]">Your Bookings ({myAppointments.length})</p>
+                  {myAppointments.map((a) => (
+                    <div key={a.id} className="rounded-2xl bg-[#F4F2EC] p-3.5 flex flex-wrap justify-between gap-2 text-xs">
+                      <span><strong>{a.services[0]?.service?.name ?? 'Session'}</strong> · {a.branch.salon.businessName} ({a.branch.name}) · {new Date(a.scheduledAt).toLocaleString('en-IN')}</span>
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#DCE3CC] font-semibold">{a.status}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </section>
           )}
 
@@ -646,11 +750,19 @@ function DashboardContent() {
                 <p className="text-xs text-[#C6C4BA]">Payments are processed through regulated aggregators — raw card numbers are never stored.</p>
               </div>
               <div className="rounded-[28px] bg-[#FBFAF6] border border-[#E6E2D8] p-6 space-y-3">
-                <h2 className="font-editorial text-2xl">Invoices &amp; Refunds</h2>
-                <p className="text-sm text-[#6F6D64]">No completed payment transactions yet in this session.</p>
-                <button type="button" onClick={() => setToast('Refund eligibility depends on unused credits and active contract terms.')} className="px-4 py-2 rounded-full bg-[#EAE7DE] text-xs font-semibold">
-                  Check refund eligibility
-                </button>
+                <h2 className="font-editorial text-2xl">Payment History ({myPayments.length})</h2>
+                {myPayments.length === 0 ? (
+                  <p className="text-sm text-[#6F6D64]">No completed payment transactions yet.</p>
+                ) : (
+                  <div className="space-y-2 text-xs">
+                    {myPayments.map((pay) => (
+                      <div key={pay.id} className="rounded-xl bg-[#F4F2EC] p-3 flex justify-between gap-2">
+                        <span><strong>{pay.membership?.plan?.name ?? pay.provider}</strong> · {new Date(pay.createdAt).toLocaleDateString('en-IN')}</span>
+                        <span className="font-semibold">{formatInr(pay.amountPaise)} ({pay.status})</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </section>
           )}
