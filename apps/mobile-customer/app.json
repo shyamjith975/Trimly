@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "Trimly",
+    "slug": "trimly-customer",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "app.trimly.customer"
+    },
+    "android": {
+      "package": "app.trimly.customer"
+    }
+  }
+}

@@ -1,0 +1,27 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --trimly-bg: #f4f2ec;
+  --trimly-surface: #fbfaf6;
+  --trimly-obsidian: #1b1c19;
+  --trimly-lime: #d8f238;
+  --trimly-sage: #dce3cc;
+  --trimly-blush: #ecdcd6;
+  --trimly-lime-soft: #ecf4b0;
+  --trimly-muted: #6f6d64;
+  --trimly-border: #e1ddd2;
+}
+
+body {
+  background-color: var(--trimly-bg);
+  color: var(--trimly-obsidian);
+  font-family: "DM Sans", "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-editorial {
+  font-family: "Fraunces", "Newsreader", Georgia, "Times New Roman", serif;
+  letter-spacing: -0.02em;
+}

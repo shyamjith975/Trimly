@@ -1,0 +1,37 @@
+{
+  "name": "trimly",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Trimly — Subscription Membership & Salon Management Ecosystem",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "db:generate": "npm run --workspace=@trimly/database generate",
+    "db:migrate": "npm run --workspace=@trimly/database migrate:dev",
+    "db:push": "npm run --workspace=@trimly/database push",
+    "db:seed": "npm run --workspace=@trimly/database seed",
+    "api:dev": "npm run --workspace=@trimly/api dev",
+    "web:admin": "npm run --workspace=@trimly/web-admin dev",
+    "web:customer": "npm run --workspace=@trimly/web-customer dev",
+    "web:salon": "npm run --workspace=@trimly/web-salon dev"
+  },
+  "devDependencies": {
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "turbo": "^2.4.0",
+    "typescript": "^5.7.3"
+  },
+  "overrides": {
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

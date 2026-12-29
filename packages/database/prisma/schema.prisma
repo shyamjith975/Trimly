@@ -1,0 +1,1023 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  PENDING_DELETION
+  DELETED
+}
+
+enum SalonStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  SUSPENDED
+  INACTIVE
+}
+
+enum DocumentStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum MembershipCategory {
+  INDIVIDUAL_MEN
+  INDIVIDUAL_WOMEN
+  CHILDREN
+  COUPLE
+  FAMILY
+  PREMIUM
+  ANNUAL_PREPAID
+  CORPORATE
+  PROMOTIONAL
+}
+
+enum BillingInterval {
+  MONTHLY
+  ANNUAL
+  ONE_TIME
+}
+
+enum MembershipStatus {
+  PENDING_PAYMENT
+  ACTIVE
+  PAUSED
+  GRACE_PERIOD
+  EXPIRED
+  CANCELLED
+  SUSPENDED
+}
+
+enum TransferStatus {
+  REQUESTED
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  COMPLETED
+}
+
+enum CreditTxType {
+  ALLOCATION
+  RESERVATION
+  RESTORATION
+  REDEMPTION
+  NO_SHOW_DEDUCTION
+  EXPIRATION
+  CARRY_FORWARD
+  PROMO_GRANT
+  ADMIN_ADJUSTMENT
+}
+
+enum AppointmentStatus {
+  PENDING
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  REJECTED
+  NO_SHOW
+}
+
+enum RedemptionStatus {
+  COMPLETED
+  DISPUTED
+  REVERSED
+}
+
+enum PaymentStatus {
+  INITIATED
+  PENDING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+enum LedgerAccountType {
+  ASSET
+  LIABILITY
+  EQUITY
+  REVENUE
+  EXPENSE
+}
+
+enum SettlementStatus {
+  PENDING
+  APPROVED
+  PROCESSING
+  PAID
+  FAILED
+  CANCELLED
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  WAITING_CUSTOMER
+  RESOLVED
+  CLOSED
+}
+
+enum DataDeletionStatus {
+  REQUESTED
+  IN_REVIEW
+  APPROVED
+  REJECTED
+  COMPLETED
+}
+
+// ---------------------------------------------------------------------------
+// Identity & Access (RBAC)
+// ---------------------------------------------------------------------------
+
+model User {
+  id              String     @id @default(uuid()) @db.Uuid
+  email           String?    @unique
+  phone           String?    @unique
+  passwordHash    String?
+  status          UserStatus @default(ACTIVE)
+  emailVerifiedAt DateTime?
+  phoneVerifiedAt DateTime?
+  lastLoginAt     DateTime?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+  deletedAt       DateTime?
+
+  profile              UserProfile?
+  userRoles            UserRole[]
+  sessions             UserSession[]
+  devices              Device[]
+  addresses            Address[]
+  ownedFamilyAccounts  FamilyAccount[]       @relation("FamilyOwner")
+  familyMemberships    FamilyMember[]
+  ownedSalons          Salon[]               @relation("SalonOwner")
+  salonStaffRecords    SalonStaff[]
+  memberships          Membership[]
+  appointments         Appointment[]         @relation("CustomerAppointments")
+  payments             PaymentTransaction[]
+  rewardWallet         RewardWallet?
+  supportTickets       SupportTicket[]
+  notifications        Notification[]
+  aiSessions           AiSession[]
+  aiConsentRecords     AiConsentRecord[]
+  adminActivityLogs    AdminActivityLog[]
+  auditLogs            AuditLog[]
+  dataDeletionRequests DataDeletionRequest[]
+
+  @@index([status])
+  @@map("users")
+}
+
+model UserProfile {
+  id                String    @id @default(uuid()) @db.Uuid
+  userId            String    @unique @db.Uuid
+  fullName          String
+  avatarUrl         String?
+  dateOfBirth       DateTime?
+  gender            String?
+  preferredLanguage String    @default("en")
+  city              String?
+  state             String?
+  pincode           String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_profiles")
+}
+
+model Role {
+  id          String   @id @default(uuid()) @db.Uuid
+  code        String   @unique
+  name        String
+  description String?
+  isSystem    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  userRoles       UserRole[]
+  rolePermissions RolePermission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String   @id @default(uuid()) @db.Uuid
+  code        String   @unique
+  module      String
+  description String?
+  createdAt   DateTime @default(now())
+
+  rolePermissions RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String @db.Uuid
+  permissionId String @db.Uuid
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model UserRole {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  roleId     String   @db.Uuid
+  assignedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId])
+  @@map("user_roles")
+}
+
+model UserSession {
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @db.Uuid
+  refreshTokenHash String
+  deviceId         String?   @db.Uuid
+  ipAddress        String?
+  userAgent        String?
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  createdAt        DateTime  @default(now())
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  device Device? @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+
+  @@index([userId, revokedAt])
+  @@map("user_sessions")
+}
+
+model Device {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @db.Uuid
+  platform    String
+  deviceToken String?
+  label       String?
+  lastSeenAt  DateTime @default(now())
+  createdAt   DateTime @default(now())
+
+  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessions UserSession[]
+
+  @@map("devices")
+}
+
+model Address {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  label      String
+  line1      String
+  line2      String?
+  city       String
+  state      String
+  pincode    String
+  latitude   Float?
+  longitude  Float?
+  isDefault  Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("addresses")
+}
+
+model FamilyAccount {
+  id          String   @id @default(uuid()) @db.Uuid
+  ownerUserId String   @db.Uuid
+  name        String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  owner   User           @relation("FamilyOwner", fields: [ownerUserId], references: [id])
+  members FamilyMember[]
+
+  @@map("family_accounts")
+}
+
+model FamilyMember {
+  id              String   @id @default(uuid()) @db.Uuid
+  familyAccountId String   @db.Uuid
+  userId          String?  @db.Uuid
+  fullName        String
+  relation        String
+  isChild         Boolean  @default(false)
+  allocatedCredits Int     @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  familyAccount FamilyAccount @relation(fields: [familyAccountId], references: [id], onDelete: Cascade)
+  user          User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@map("family_members")
+}
+
+// ---------------------------------------------------------------------------
+// Salon Management
+// ---------------------------------------------------------------------------
+
+model Salon {
+  id                 String      @id @default(uuid()) @db.Uuid
+  ownerUserId        String      @db.Uuid
+  businessName       String
+  slug               String      @unique
+  description        String?
+  businessPhone      String
+  businessEmail      String
+  registrationNumber String?
+  panNumber          String?
+  gstNumber          String?
+  status             SalonStatus @default(SUBMITTED)
+  approvedAt         DateTime?
+  suspendedAt        DateTime?
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+
+  owner         User                 @relation("SalonOwner", fields: [ownerUserId], references: [id])
+  branches      SalonBranch[]
+  documents     SalonDocument[]
+  bankAccounts  SalonBankAccount[]
+  statusHistory SalonStatusHistory[]
+
+  @@index([status])
+  @@map("salons")
+}
+
+model SalonBranch {
+  id              String      @id @default(uuid()) @db.Uuid
+  salonId         String      @db.Uuid
+  name            String
+  addressLine1    String
+  addressLine2    String?
+  area            String?
+  city            String
+  state           String
+  pincode         String
+  latitude        Float?
+  longitude       Float?
+  phone           String?
+  isPrimary       Boolean     @default(false)
+  isAcceptingNew  Boolean     @default(true)
+  status          SalonStatus @default(SUBMITTED)
+  ratingAverage   Float       @default(0)
+  ratingCount     Int         @default(0)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  salon              Salon                   @relation(fields: [salonId], references: [id], onDelete: Cascade)
+  operatingHours     SalonOperatingHour[]
+  staff              SalonStaff[]
+  services           SalonService[]
+  memberships        Membership[]
+  outgoingTransfers  MembershipTransfer[]    @relation("FromBranch")
+  incomingTransfers  MembershipTransfer[]    @relation("ToBranch")
+  appointments       Appointment[]
+  redemptions        RedemptionTransaction[]
+  payables           SalonPayable[]
+  settlements        SalonSettlement[]
+
+  @@index([city, pincode, status])
+  @@map("salon_branches")
+}
+
+model SalonDocument {
+  id         String         @id @default(uuid()) @db.Uuid
+  salonId    String         @db.Uuid
+  docType    String
+  fileUrl    String
+  status     DocumentStatus @default(PENDING)
+  notes      String?
+  verifiedAt DateTime?
+  createdAt  DateTime       @default(now())
+
+  salon Salon @relation(fields: [salonId], references: [id], onDelete: Cascade)
+
+  @@map("salon_documents")
+}
+
+model SalonBankAccount {
+  id                   String   @id @default(uuid()) @db.Uuid
+  salonId              String   @db.Uuid
+  accountHolderName    String
+  bankName             String
+  accountLast4         String
+  ifscCode             String
+  providerBeneficiaryId String?
+  isVerified           Boolean  @default(false)
+  isPrimary            Boolean  @default(true)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  salon Salon @relation(fields: [salonId], references: [id], onDelete: Cascade)
+
+  @@map("salon_bank_accounts")
+}
+
+model SalonOperatingHour {
+  id        String  @id @default(uuid()) @db.Uuid
+  branchId  String  @db.Uuid
+  dayOfWeek Int
+  openTime  String
+  closeTime String
+  isClosed  Boolean @default(false)
+
+  branch SalonBranch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@unique([branchId, dayOfWeek])
+  @@map("salon_operating_hours")
+}
+
+model SalonStaff {
+  id        String   @id @default(uuid()) @db.Uuid
+  branchId  String   @db.Uuid
+  userId    String   @db.Uuid
+  roleTitle String
+  isActive  Boolean  @default(true)
+  joinedAt  DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  branch      SalonBranch             @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  user        User                    @relation(fields: [userId], references: [id])
+  assignments Appointment[]           @relation("StaffAppointments")
+  redemptions RedemptionTransaction[] @relation("VerifiedByStaff")
+
+  @@unique([branchId, userId])
+  @@map("salon_staff")
+}
+
+model SalonServiceCategory {
+  id          String         @id @default(uuid()) @db.Uuid
+  name        String         @unique
+  description String?
+  sortOrder   Int            @default(0)
+  services    SalonService[]
+
+  @@map("salon_service_categories")
+}
+
+model SalonService {
+  id                     String   @id @default(uuid()) @db.Uuid
+  branchId               String   @db.Uuid
+  categoryId             String   @db.Uuid
+  name                   String
+  description            String?
+  durationMinutes        Int      @default(30)
+  standardPricePaise     Int
+  currencyCode           String   @default("INR")
+  isMembershipEligible   Boolean  @default(false)
+  isActive               Boolean  @default(true)
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  branch              SalonBranch          @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  category            SalonServiceCategory @relation(fields: [categoryId], references: [id])
+  planServices        MembershipPlanService[]
+  appointmentServices AppointmentService[]
+  redemptionItems     RedemptionItem[]
+
+  @@index([branchId, isActive])
+  @@map("salon_services")
+}
+
+model SalonStatusHistory {
+  id         String       @id @default(uuid()) @db.Uuid
+  salonId    String       @db.Uuid
+  fromStatus SalonStatus?
+  toStatus   SalonStatus
+  reason     String?
+  actorId    String?      @db.Uuid
+  createdAt  DateTime     @default(now())
+
+  salon Salon @relation(fields: [salonId], references: [id], onDelete: Cascade)
+
+  @@map("salon_status_history")
+}
+
+// ---------------------------------------------------------------------------
+// Membership Management (Configurable, Snapshotted, Branch-Pinned)
+// ---------------------------------------------------------------------------
+
+model MembershipPlan {
+  id                      String             @id @default(uuid()) @db.Uuid
+  code                    String             @unique
+  name                    String
+  description             String?
+  category                MembershipCategory
+  billingInterval         BillingInterval    @default(MONTHLY)
+  durationDays            Int                @default(30)
+  pricePaise              Int
+  salonAllocationPaise    Int
+  platformAllocationPaise Int
+  currencyCode            String             @default("INR")
+  includedCredits         Int
+  maxCarryForwardCredits  Int                @default(0)
+  maxFamilyMembers        Int                @default(1)
+  isSharedPool            Boolean            @default(false)
+  allowAutoRenewal        Boolean            @default(true)
+  isActive                Boolean            @default(true)
+  termsSnapshot           Json?
+  createdAt               DateTime           @default(now())
+  updatedAt               DateTime           @updatedAt
+
+  planServices MembershipPlanService[]
+  memberships  Membership[]
+
+  @@index([category, isActive])
+  @@map("membership_plans")
+}
+
+model MembershipPlanService {
+  id             String @id @default(uuid()) @db.Uuid
+  planId         String @db.Uuid
+  salonServiceId String @db.Uuid
+  creditsCost    Int    @default(1)
+
+  plan    MembershipPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  service SalonService   @relation(fields: [salonServiceId], references: [id], onDelete: Cascade)
+
+  @@unique([planId, salonServiceId])
+  @@map("membership_plan_services")
+}
+
+model Membership {
+  id                      String           @id @default(uuid()) @db.Uuid
+  membershipNumber        String           @unique
+  userId                  String           @db.Uuid
+  planId                  String           @db.Uuid
+  assignedBranchId        String           @db.Uuid
+  status                  MembershipStatus @default(PENDING_PAYMENT)
+  // Historical commercial snapshots so plan edits never mutate active contracts
+  pricePaise              Int
+  salonAllocationPaise    Int
+  platformAllocationPaise Int
+  currencyCode            String           @default("INR")
+  includedCredits         Int
+  autoRenew               Boolean          @default(false)
+  startsAt                DateTime?
+  endsAt                  DateTime?
+  nextRenewalAt           DateTime?
+  cancelledAt             DateTime?
+  createdAt               DateTime         @default(now())
+  updatedAt               DateTime         @updatedAt
+
+  user               User                          @relation(fields: [userId], references: [id])
+  plan               MembershipPlan                @relation(fields: [planId], references: [id])
+  assignedBranch     SalonBranch                   @relation(fields: [assignedBranchId], references: [id])
+  credits            MembershipCredit[]
+  transfers          MembershipTransfer[]
+  appointments       Appointment[]
+  verificationTokens RedemptionVerificationToken[]
+  redemptions        RedemptionTransaction[]
+  payments           PaymentTransaction[]
+
+  @@index([userId, status])
+  @@index([assignedBranchId, status])
+  @@map("memberships")
+}
+
+model MembershipCredit {
+  id               String   @id @default(uuid()) @db.Uuid
+  membershipId     String   @db.Uuid
+  periodStart      DateTime
+  periodEnd        DateTime
+  totalCredits     Int
+  usedCredits      Int      @default(0)
+  reservedCredits  Int      @default(0)
+  expiredCredits   Int      @default(0)
+  carriedInCredits Int      @default(0)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  membership   Membership          @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  transactions CreditTransaction[]
+
+  @@index([membershipId, periodStart, periodEnd])
+  @@map("membership_credits")
+}
+
+model CreditTransaction {
+  id                 String       @id @default(uuid()) @db.Uuid
+  membershipCreditId String       @db.Uuid
+  type               CreditTxType
+  delta              Int
+  balanceAfter       Int
+  referenceType      String?
+  referenceId        String?
+  reason             String?
+  actorId            String?      @db.Uuid
+  createdAt          DateTime     @default(now())
+
+  membershipCredit MembershipCredit @relation(fields: [membershipCreditId], references: [id], onDelete: Cascade)
+
+  @@index([membershipCreditId, createdAt])
+  @@map("credit_transactions")
+}
+
+model MembershipTransfer {
+  id           String         @id @default(uuid()) @db.Uuid
+  membershipId String         @db.Uuid
+  fromBranchId String         @db.Uuid
+  toBranchId   String         @db.Uuid
+  reason       String
+  status       TransferStatus @default(REQUESTED)
+  approvedById String?        @db.Uuid
+  resolvedAt   DateTime?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  membership Membership  @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  fromBranch SalonBranch @relation("FromBranch", fields: [fromBranchId], references: [id])
+  toBranch   SalonBranch @relation("ToBranch", fields: [toBranchId], references: [id])
+
+  @@map("membership_transfers")
+}
+
+// ---------------------------------------------------------------------------
+// Appointments
+// ---------------------------------------------------------------------------
+
+model Appointment {
+  id           String            @id @default(uuid()) @db.Uuid
+  customerId   String            @db.Uuid
+  branchId     String            @db.Uuid
+  membershipId String?           @db.Uuid
+  staffId      String?           @db.Uuid
+  scheduledAt  DateTime
+  endsAt       DateTime
+  status       AppointmentStatus @default(PENDING)
+  isWalkIn     Boolean           @default(false)
+  notes        String?
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  customer    User                 @relation("CustomerAppointments", fields: [customerId], references: [id])
+  branch      SalonBranch          @relation(fields: [branchId], references: [id])
+  membership  Membership?          @relation(fields: [membershipId], references: [id])
+  staff       SalonStaff?          @relation("StaffAppointments", fields: [staffId], references: [id])
+  services    AppointmentService[]
+  redemptions RedemptionTransaction[]
+
+  @@index([branchId, scheduledAt, status])
+  @@index([customerId, scheduledAt])
+  @@map("appointments")
+}
+
+model AppointmentService {
+  id                 String @id @default(uuid()) @db.Uuid
+  appointmentId      String @db.Uuid
+  salonServiceId     String @db.Uuid
+  usesMembershipCredit Boolean @default(true)
+  pricePaise         Int    @default(0)
+  currencyCode       String @default("INR")
+
+  appointment Appointment  @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  service     SalonService @relation(fields: [salonServiceId], references: [id])
+
+  @@map("appointment_services")
+}
+
+// ---------------------------------------------------------------------------
+// QR Redemption System (Server-Verified, Time-Limited, Idempotent)
+// ---------------------------------------------------------------------------
+
+model RedemptionVerificationToken {
+  id           String    @id @default(uuid()) @db.Uuid
+  membershipId String    @db.Uuid
+  tokenHash    String    @unique
+  expiresAt    DateTime
+  usedAt       DateTime?
+  revokedAt    DateTime?
+  createdAt    DateTime  @default(now())
+
+  membership Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@index([membershipId, expiresAt])
+  @@map("redemption_verification_tokens")
+}
+
+model RedemptionTransaction {
+  id                  String           @id @default(uuid()) @db.Uuid
+  redemptionCode      String           @unique
+  idempotencyKey      String           @unique
+  membershipId        String           @db.Uuid
+  branchId            String           @db.Uuid
+  appointmentId       String?          @db.Uuid
+  verifiedByStaffId   String           @db.Uuid
+  creditsDeducted     Int
+  status              RedemptionStatus @default(COMPLETED)
+  verificationMethod  String           @default("QR") // QR | OTP_FALLBACK
+  customerConfirmedAt DateTime?
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  membership      Membership       @relation(fields: [membershipId], references: [id])
+  branch          SalonBranch      @relation(fields: [branchId], references: [id])
+  appointment     Appointment?     @relation(fields: [appointmentId], references: [id])
+  verifiedByStaff SalonStaff       @relation("VerifiedByStaff", fields: [verifiedByStaffId], references: [id])
+  items           RedemptionItem[]
+
+  @@index([branchId, createdAt])
+  @@index([membershipId, createdAt])
+  @@map("redemption_transactions")
+}
+
+model RedemptionItem {
+  id                      String @id @default(uuid()) @db.Uuid
+  redemptionTransactionId String @db.Uuid
+  salonServiceId          String @db.Uuid
+  creditsUsed             Int    @default(1)
+
+  redemption RedemptionTransaction @relation(fields: [redemptionTransactionId], references: [id], onDelete: Cascade)
+  service    SalonService          @relation(fields: [salonServiceId], references: [id])
+
+  @@map("redemption_items")
+}
+
+// ---------------------------------------------------------------------------
+// Payments, Double-Entry Ledger & Salon Settlements
+// ---------------------------------------------------------------------------
+
+model PaymentTransaction {
+  id                String        @id @default(uuid()) @db.Uuid
+  userId            String        @db.Uuid
+  membershipId      String?       @db.Uuid
+  provider          String
+  providerOrderId   String?       @unique
+  providerPaymentId String?       @unique
+  amountPaise       Int
+  currencyCode      String        @default("INR")
+  status            PaymentStatus @default(INITIATED)
+  failureReason     String?
+  paidAt            DateTime?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  user          User                  @relation(fields: [userId], references: [id])
+  membership    Membership?           @relation(fields: [membershipId], references: [id])
+  gatewayEvents PaymentGatewayEvent[]
+  refunds       PaymentRefund[]
+
+  @@index([userId, status])
+  @@map("payment_transactions")
+}
+
+model PaymentGatewayEvent {
+  id             String   @id @default(uuid()) @db.Uuid
+  paymentId      String?  @db.Uuid
+  provider       String
+  eventId        String   @unique
+  eventType      String
+  payload        Json
+  signatureValid Boolean  @default(false)
+  processedAt    DateTime?
+  createdAt      DateTime @default(now())
+
+  payment PaymentTransaction? @relation(fields: [paymentId], references: [id])
+
+  @@map("payment_gateway_events")
+}
+
+model PaymentRefund {
+  id               String   @id @default(uuid()) @db.Uuid
+  paymentId        String   @db.Uuid
+  providerRefundId String?  @unique
+  amountPaise      Int
+  currencyCode     String   @default("INR")
+  reason           String
+  status           String   @default("INITIATED")
+  initiatedById    String?  @db.Uuid
+  processedAt      DateTime?
+  createdAt        DateTime @default(now())
+
+  payment PaymentTransaction @relation(fields: [paymentId], references: [id])
+
+  @@map("payment_refunds")
+}
+
+model FinancialLedgerAccount {
+  id           String            @id @default(uuid()) @db.Uuid
+  code         String            @unique
+  name         String
+  type         LedgerAccountType
+  currencyCode String            @default("INR")
+  createdAt    DateTime          @default(now())
+
+  entries FinancialLedgerEntry[]
+
+  @@map("financial_ledger_accounts")
+}
+
+model FinancialLedgerEntry {
+  id            String   @id @default(uuid()) @db.Uuid
+  journalId     String   @db.Uuid
+  accountId     String   @db.Uuid
+  debitPaise    Int      @default(0)
+  creditPaise   Int      @default(0)
+  currencyCode  String   @default("INR")
+  referenceType String
+  referenceId   String
+  description   String?
+  actorId       String?  @db.Uuid
+  createdAt     DateTime @default(now())
+
+  account FinancialLedgerAccount @relation(fields: [accountId], references: [id])
+
+  @@index([journalId])
+  @@index([accountId, createdAt])
+  @@map("financial_ledger_entries")
+}
+
+model SalonPayable {
+  id            String           @id @default(uuid()) @db.Uuid
+  branchId      String           @db.Uuid
+  amountPaise   Int
+  currencyCode  String           @default("INR")
+  sourceType    String           // REDEMPTION | MONTHLY_ALLOCATION | ADJUSTMENT
+  sourceId      String
+  status        SettlementStatus @default(PENDING)
+  settlementId  String?          @db.Uuid
+  createdAt     DateTime         @default(now())
+
+  branch     SalonBranch      @relation(fields: [branchId], references: [id])
+  settlement SalonSettlement? @relation(fields: [settlementId], references: [id])
+
+  @@index([branchId, status])
+  @@map("salon_payables")
+}
+
+model SalonSettlement {
+  id               String           @id @default(uuid()) @db.Uuid
+  branchId         String           @db.Uuid
+  periodStart      DateTime
+  periodEnd        DateTime
+  grossAmountPaise Int
+  adjustmentsPaise Int              @default(0)
+  netAmountPaise   Int
+  currencyCode     String           @default("INR")
+  status           SettlementStatus @default(PENDING)
+  approvedById     String?          @db.Uuid
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  branch   SalonBranch    @relation(fields: [branchId], references: [id])
+  payables SalonPayable[]
+  payouts  SalonPayout[]
+
+  @@map("salon_settlements")
+}
+
+model SalonPayout {
+  id                  String   @id @default(uuid()) @db.Uuid
+  settlementId        String   @db.Uuid
+  providerReferenceId String?  @unique
+  amountPaise         Int
+  currencyCode        String   @default("INR")
+  status              String   @default("INITIATED")
+  confirmedAt         DateTime?
+  createdAt           DateTime @default(now())
+
+  settlement SalonSettlement @relation(fields: [settlementId], references: [id])
+
+  @@map("salon_payouts")
+}
+
+// ---------------------------------------------------------------------------
+// Loyalty, Support, AI Module & Auditing
+// ---------------------------------------------------------------------------
+
+model RewardWallet {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @unique @db.Uuid
+  points    Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("reward_wallets")
+}
+
+model SupportTicket {
+  id          String       @id @default(uuid()) @db.Uuid
+  userId      String       @db.Uuid
+  category    String
+  subject     String
+  description String
+  status      TicketStatus @default(OPEN)
+  priority    String       @default("MEDIUM")
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([status, createdAt])
+  @@map("support_tickets")
+}
+
+model Notification {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  channel   String
+  eventType String
+  title     String
+  body      String
+  eventKey  String    @unique
+  readAt    DateTime?
+  sentAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("notifications")
+}
+
+model AiConsentRecord {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  version   String
+  grantedAt DateTime @default(now())
+  revokedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("ai_consent_records")
+}
+
+model AiSession {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  status    String   @default("CREATED")
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("ai_sessions")
+}
+
+model AdminActivityLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String   @db.Uuid
+  action     String
+  entityType String
+  entityId   String?
+  metadata   Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  actor User @relation(fields: [actorId], references: [id])
+
+  @@index([actorId, createdAt])
+  @@map("admin_activity_logs")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @db.Uuid
+  action     String
+  entityType String
+  entityId   String?
+  beforeData Json?
+  afterData  Json?
+  createdAt  DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@map("audit_logs")
+}
+
+model DataDeletionRequest {
+  id          String             @id @default(uuid()) @db.Uuid
+  userId      String             @db.Uuid
+  reason      String?
+  status      DataDeletionStatus @default(REQUESTED)
+  resolvedAt  DateTime?
+  createdAt   DateTime           @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("data_deletion_requests")
+}

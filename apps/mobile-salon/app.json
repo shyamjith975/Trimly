@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "Trimly Partner",
+    "slug": "trimly-salon-partner",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "app.trimly.partner"
+    },
+    "android": {
+      "package": "app.trimly.partner"
+    }
+  }
+}
